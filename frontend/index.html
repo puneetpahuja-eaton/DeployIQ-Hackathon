@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DeployIQ Agent Dashboard</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <div class="bg-layer"></div>
+    <header class="hero">
+      <h1>DeployIQ Agent Dashboard</h1>
+      <p>
+        Generic AI lifecycle cockpit for any product: ingest everything, detect risk,
+        and decide with human-in-loop guardrails.
+      </p>
+    </header>
+
+    <main class="grid">
+      <section class="card">
+        <h2>Link Dumping Ground</h2>
+        <p>Paste one URL per line. The system checks accessibility and indexes content.</p>
+        <textarea id="linksInput" placeholder="https://github.com/org/repo\nhttps://confluence/page\nhttps://docs/product"></textarea>
+        <button id="ingestLinksBtn">Check + Ingest Links</button>
+        <div id="linkResults" class="results"></div>
+      </section>
+
+      <section class="card">
+        <h2>Text Knowledge Drop</h2>
+        <input id="sourceName" placeholder="Source name (ex: Product Manual v2)" />
+        <textarea id="textInput" placeholder="Paste notes, manuals, architecture details, fault patterns..."></textarea>
+        <button id="ingestTextBtn">Ingest Text</button>
+        <div id="textResult" class="results"></div>
+      </section>
+
+      <section class="card">
+        <h2>File Upload</h2>
+        <input id="fileInput" type="file" />
+        <button id="uploadBtn">Upload + Ingest</button>
+        <div id="uploadResult" class="results"></div>
+      </section>
+
+      <section class="card">
+        <h2>GitHub Connector (Auth)</h2>
+        <input id="ghOwner" placeholder="owner" />
+        <input id="ghRepo" placeholder="repo" />
+        <input id="ghBranch" placeholder="branch (default main)" value="main" />
+        <input id="ghMaxFiles" type="number" min="0" step="1" placeholder="max files (0 = all)" value="100" />
+        <input id="ghToken" placeholder="token (optional, else .env GITHUB_TOKEN)" />
+        <button id="ingestGithubBtn">Ingest GitHub Repo</button>
+        <div id="ghResult" class="results"></div>
+      </section>
+
+      <section class="card">
+        <h2>Confluence Connector (Auth)</h2>
+        <input id="confBase" placeholder="https://your-domain.atlassian.net" />
+        <input id="confEmail" placeholder="confluence email" />
+        <input id="confToken" placeholder="api token" />
+        <input id="confCql" placeholder="CQL query" value="type=page order by lastmodified desc" />
+        <button id="ingestConfluenceBtn">Ingest Confluence</button>
+        <div id="confResult" class="results"></div>
+      </section>
+
+      <section class="card wide">
+        <h2>Problem Coverage Analytics</h2>
+        <button id="refreshAnalyticsBtn">Refresh Analytics</button>
+        <div id="analyticsResult" class="results"></div>
+      </section>
+
+      <section class="card wide">
+        <h2>Copilot-style Chat</h2>
+        <div id="chatWindow" class="chat-window"></div>
+        <div class="chat-row">
+          <textarea id="chatInput" placeholder="Ask: Which devices show SWELL alarms after firmware v5.0.9 rollout?"></textarea>
+          <button id="chatBtn">Ask</button>
+        </div>
+      </section>
+
+      <section class="card wide">
+        <h2>Indexed Sources</h2>
+        <button id="refreshSourcesBtn">Refresh</button>
+        <table>
+          <thead>
+            <tr>
+              <th>Type</th>
+              <th>Name</th>
+              <th>Status</th>
+              <th>Created</th>
+            </tr>
+          </thead>
+          <tbody id="sourcesTable"></tbody>
+        </table>
+      </section>
+
+      <section class="card wide">
+        <h2>Human-in-Loop Rollback Approval</h2>
+        <div class="inline-grid">
+          <input id="roleInput" placeholder="X-Role (operator/approver/admin)" value="operator" />
+          <input id="actorInput" placeholder="X-Actor" value="deployiq-agent" />
+        </div>
+        <input id="cohortInput" placeholder="Cohort name (ex: FW-5.0.9-canary)" />
+        <textarea id="rollbackSummary" placeholder="Rollback reason and impact summary"></textarea>
+        <button id="proposeRollbackBtn">Propose Rollback Decision</button>
+        <button id="refreshApprovalsBtn">Refresh Pending Approvals</button>
+        <input id="approvalIdInput" placeholder="Approval ID for decision" />
+        <input id="approvalCommentInput" placeholder="Decision comment" />
+        <div class="inline-grid">
+          <button id="approveBtn">Approve</button>
+          <button id="vetoBtn">Veto</button>
+        </div>
+        <div id="approvalsResult" class="results"></div>
+      </section>
+    </main>
+
+    <script src="/static/app.js"></script>
+  </body>
+</html>

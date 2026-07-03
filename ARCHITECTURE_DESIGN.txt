@@ -1,0 +1,484 @@
+DeployIQ Agent Dashboard - Architecture and Solution Design
+
+Architecture Diagram
+
+```mermaid
+flowchart TB
+  U[User / Operator / Customer Success] --> UI[DeployIQ Web UI]
+  UI --> API[FastAPI Backend]
+
+  subgraph Knowledge_Ingestion[Knowledge Ingestion Layer]
+    TXT[Manual Text]
+    FILE[File Upload]
+    URL[Docs / URLs]
+    GH[GitHub Connector]
+    CONF[Confluence Connector]
+  end
+
+  TXT --> API
+  FILE --> API
+  URL --> API
+  GH --> API
+  CONF --> API
+
+  subgraph Operational_Intelligence[Operational Intelligence Layer]
+    TEL[Telemetry Events]
+    ANA[Analytics Engine]
+    RET[Retrieval Engine]
+    DEC[Decision Support]
+    HITL[Approval / Human in Loop]
+  end
+
+  TEL --> API
+  API --> ANA
+  API --> RET
+  API --> DEC
+  DEC --> HITL
+
+  subgraph AI_Layer[AI Layer]
+    OLL[Ollama]
+    GEM[Gemini]
+    OAI[OpenAI-Compatible]
+  end
+
+  RET --> AICTX[Context Builder]
+  AICTX --> OLL
+  AICTX --> GEM
+  AICTX --> OAI
+
+  subgraph Persistence[Persistence Layer]
+    DB[(PostgreSQL)]
+    SRC[(Sources)]
+    CH[(Chunks)]
+    TE[(Telemetry Events)]
+    AP[(Approval Requests / Decisions)]
+    CM[(Chat Messages)]
+  end
+
+  API --> DB
+  DB --> SRC
+  DB --> CH
+  DB --> TE
+  DB --> AP
+  DB --> CM
+
+  ANA --> DASH[Risk / Alarm / Coverage Metrics]
+  OLL --> RESP[AI Recommendation / Answer]
+  GEM --> RESP
+  OAI --> RESP
+  RESP --> UI
+  DASH --> UI
+  HITL --> UI
+```
+
+Event To Decision Flow
+
+```mermaid
+flowchart LR
+  E[Product Event / Alarm / Fault] --> T[Telemetry Ingestion]
+  T --> S[Store Event in PostgreSQL]
+  S --> A[Analytics and Correlation]
+  A --> P[Prioritize Downtime / Alarm Flood Risk]
+  P --> R[Retrieve Related Knowledge]
+  R --> C[Build Evidence Context]
+  C --> M[LLM Reasoning]
+  M --> D[Recommended Decision]
+  D --> Q{Risk Level}
+  Q -->|Low| CR[Direct Customer / Operator Recommendation]
+  Q -->|Medium| OP[Operator Review]
+  Q -->|High| HL[Human Approval Workflow]
+  HL --> EX[Approved Action / Rollback / Escalation]
+  CR --> SYNC[Stakeholder Sync Output]
+  OP --> SYNC
+  EX --> SYNC
+```
+
+1. Purpose
+
+DeployIQ is designed as an AI-assisted operational decision cockpit for connected products and field-deployed systems. It combines:
+- knowledge ingestion
+- telemetry/event analysis
+- retrieval-augmented chat
+- human approval workflows
+- customer-facing decision recommendations
+- stakeholder synchronization support
+
+It is intended to reduce manual triage effort while preserving governance for high-impact decisions.
+
+
+2. Core Business Problems Covered
+
+The design addresses these problem statements:
+
+1) Downtime of products
+- Detect abnormal event patterns and firmware/site risk indicators.
+- Surface likely impact quickly through analytics and chat.
+
+2) Flooding of alarms (difficult to prioritize)
+- Aggregate telemetry by device and severity.
+- Identify alarm-flood devices and reduce operator overload.
+
+3) Involvement of human in loop can be reduced
+- Let the system prepare decisions, summaries, and evidence.
+- Keep humans only on approvals, exceptions, and high-risk decisions.
+
+4) Decisions offered directly to customer
+- Convert telemetry + documentation + product knowledge into customer-actionable recommendations.
+- Support assistant responses with citations from ingested sources.
+
+5) Synchronization with multiple stakeholders and vendors
+- Centralize product docs, Confluence pages, GitHub repos, manuals, logs, and rollout context in one retrieval layer.
+- Provide a shared evidence base for engineering, support, operations, vendors, and customers.
+
+
+3. High-Level Architecture
+
+Presentation Layer
+- Browser UI dashboard
+- Source ingestion panels
+- Copilot-style chat
+- Analytics view
+- Human approval workflow
+
+Application Layer
+- FastAPI backend
+- Static frontend hosting
+- Ingestion services
+- Retrieval services
+- Telemetry analytics
+- Approval workflow engine
+
+Intelligence Layer
+- Ollama / Gemini / OpenAI-compatible LLM routing
+- Context assembly from retrieved evidence
+- AI-generated recommendations and explanations
+
+Data Layer
+- PostgreSQL primary persistence
+- JSONB embedding fallback when pgvector is disabled
+- In-memory fallback only when DB is unavailable
+
+External Connectors
+- GitHub API
+- Confluence REST API
+- Public/internal docs URLs
+- Manual text upload
+- File upload
+
+
+4. Component Model
+
+4.1 Frontend
+- Collects user inputs for ingestion, chat, and approvals.
+- Displays indexed sources, analytics, and AI responses.
+- Sends role headers for governed operations.
+
+4.2 API Backend
+- Serves frontend static assets.
+- Exposes REST endpoints for all workflows.
+- Converts ingested content into searchable chunks.
+- Stores decisions, telemetry, and approvals.
+
+4.3 Storage Engine
+- sources: tracks everything indexed
+- chunks: stores searchable content chunks
+- chat_messages: chat audit trail
+- telemetry_events: operational event stream
+- approval_requests: pending governance actions
+- approval_decisions: human decisions on proposed actions
+
+4.4 Retrieval Engine
+- Creates hashed embeddings for content and queries.
+- Retrieves nearest chunks from DB.
+- Supplies evidence to the chat model.
+
+4.5 Decision Support Layer
+- Generates recommendations from evidence and telemetry.
+- Supports rollback proposals and deferred human action.
+- Allows automatic execution of due approvals when designed to do so.
+
+
+5. End-to-End Event Lifecycle
+
+Step 1: Event occurs in product/device
+- Device/system emits telemetry events.
+- Events carry device, site, firmware version, event type, severity, and timestamp.
+
+Step 2: Event ingestion
+- Telemetry endpoint stores events in PostgreSQL.
+- Historical event context becomes queryable.
+
+Step 3: Risk shaping and analytics
+- Backend computes:
+  - downtime risk events in last 24 hours
+  - active devices in last 24 hours
+  - alarm flood devices in last 1 hour
+  - pending human decisions
+
+Step 4: Knowledge retrieval
+- Related docs, release notes, manuals, GitHub code, or Confluence pages are retrieved from indexed chunks.
+
+Step 5: AI interpretation
+- Chat/reasoning layer combines:
+  - telemetry context
+  - retrieved product knowledge
+  - stakeholder guidance/docs
+- Produces explanation, summary, likely cause, and recommended action.
+
+Step 6: Decision handling
+- Low-risk response: recommendation can be shown directly.
+- High-risk response: create approval request for operator/approver/admin.
+
+Step 7: Stakeholder synchronization
+- Shared dashboard and cited evidence support consistent communication across engineering, support, operations, vendor teams, and customer-facing users.
+
+
+6. Scenario Mapping
+
+6.1 Downtime of products
+
+Goal
+- Detect possible downtime risk early and recommend response quickly.
+
+Architecture support
+- Telemetry events are stored and aggregated.
+- Analytics identifies recent critical/error activity.
+- Chat can answer questions like:
+  - Which devices are at downtime risk?
+  - What changed after firmware rollout?
+  - What evidence supports rollback?
+
+Design outcome
+- Faster root-cause triage.
+- Fewer delays caused by searching manuals, repos, and support notes manually.
+
+
+6.2 Flooding of alarms
+
+Goal
+- Reduce operator overload and identify which alarms matter first.
+
+Architecture support
+- Alarm events are grouped by device and severity.
+- Analytics flags alarm-flood devices when threshold is crossed.
+- AI layer can summarize clusters rather than listing raw events one by one.
+
+Design outcome
+- Prioritized view instead of raw event spam.
+- Easier identification of systemic patterns versus isolated noise.
+
+
+6.3 Reduce human in the loop
+
+Goal
+- Keep humans for approvals and edge cases, not repetitive triage.
+
+Architecture support
+- Ingestion layer centralizes operational knowledge.
+- Retrieval layer assembles relevant evidence automatically.
+- AI layer drafts response/recommendation.
+- Approval layer only requires human action where risk is meaningful.
+
+Design outcome
+- Humans review decisions, not raw data.
+- Lower operational burden for repetitive investigations.
+
+
+6.4 Offer decisions directly to customer
+
+Goal
+- Generate clear, evidence-based, customer-friendly next steps.
+
+Architecture support
+- Chat endpoint returns answer plus citations.
+- Recommendations can be grounded in:
+  - product docs
+  - known fixes
+  - firmware guidance
+  - support playbooks
+
+Example outputs
+- recommend safe firmware rollback
+- suggest inspection steps
+- suggest known workaround
+- provide risk explanation with supporting sources
+
+Design outcome
+- Better self-service and support quality.
+- Reduced back-and-forth between support and engineering.
+
+
+6.5 Synchronization with multiple stakeholders and vendors
+
+Goal
+- Align all involved parties on a single source of truth.
+
+Architecture support
+- GitHub connector supplies code/release context.
+- Confluence connector supplies operational/process knowledge.
+- URL/docs ingestion supplies external/internal references.
+- Approval workflow records human decisions.
+- Analytics provides a common operational summary.
+
+Design outcome
+- Engineering, vendor, and support conversations are based on the same evidence.
+- Reduced misalignment across teams.
+
+
+7. Current Implemented Design
+
+Implemented now
+- Knowledge ingestion from text, file, URL, GitHub, Confluence
+- Searchable chunk store in PostgreSQL
+- Chat with cited evidence
+- Telemetry ingestion endpoint
+- Analytics overview endpoint
+- Approval proposal and human decision workflow
+- Postgres persistent mode with JSONB embedding fallback
+
+Currently simplified
+- Embeddings are hashed embeddings, not model-generated semantic embeddings
+- No dedicated event correlation engine yet
+- No live multi-channel notifications yet
+- No explicit customer profile/contract/SLA decision logic yet
+- No vendor-specific integration orchestration yet
+
+
+8. Target Operational Design
+
+Recommended future logical pipeline:
+
+1) Event ingestion
+- Device alarms
+- application logs
+- firmware rollout events
+- support incidents
+
+2) Event normalization
+- normalize severity, source, topology, site, firmware, asset metadata
+
+3) Correlation and prioritization
+- deduplicate repeated alarms
+- cluster correlated symptoms
+- score business impact
+
+4) AI reasoning
+- retrieve documentation + code + incident history
+- generate probable cause and recommended action
+
+5) Decision orchestration
+- low-risk: direct recommendation
+- medium-risk: operator review
+- high-risk: approval workflow with audit trail
+
+6) Stakeholder synchronization
+- summary package for customer
+- technical package for engineering/vendor
+- operational package for internal teams
+
+
+9. Recommended Design Enhancements
+
+1) Alarm deduplication service
+- collapse repeating alarms into incidents
+
+2) Priority scoring model
+- severity + asset criticality + customer impact + recurrence
+
+3) Incident object model
+- represent incidents separately from raw telemetry events
+
+4) Decision templates
+- customer-safe response templates
+- operator runbooks
+- vendor escalation summaries
+
+5) Multi-stakeholder workflow state
+- support
+- operations
+- vendor
+- engineering
+- customer communications
+
+6) SLA-aware routing
+- prioritize by product tier / customer tier / downtime window
+
+7) Notification integrations
+- email
+- Teams/Slack
+- ticketing systems
+
+
+10. Recommended Future Architecture Additions
+
+Operational Event Bus
+- decouple telemetry ingestion from analytics and decisioning
+
+Incident Correlation Service
+- convert event floods into incident summaries
+
+Policy Engine
+- decide when to auto-recommend, auto-execute, or require approval
+
+Audit and Explainability Layer
+- preserve why a recommendation was made, with cited evidence
+
+Customer Action Delivery Layer
+- expose decisions in customer-safe language and format
+
+Vendor Coordination Layer
+- package incident evidence for third-party support teams
+
+
+11. Data Model View
+
+Current primary entities
+- Source
+- Chunk
+- ChatMessage
+- TelemetryEvent
+- ApprovalRequest
+- ApprovalDecision
+
+Recommended future entities
+- Incident
+- AlarmCluster
+- Recommendation
+- StakeholderAction
+- CustomerCommunication
+- VendorEscalation
+
+
+12. Governance Model
+
+Viewer
+- can inspect information
+
+Operator
+- can ingest sources and propose actions
+
+Approver
+- can approve/veto governed decisions
+
+Admin
+- can execute administrative or due-action flows
+
+This supports reduced human-in-loop while still preserving control for impactful actions.
+
+
+13. Summary
+
+DeployIQ is architected as an AI-assisted operational intelligence platform with four combined capabilities:
+
+1) unified knowledge retrieval
+2) event and alarm interpretation
+3) governed decision support
+4) cross-stakeholder synchronization
+
+In the current implementation, the strongest realized flows are:
+- ingestion and retrieval
+- telemetry summary analytics
+- approval workflow
+- customer-facing chat with cited evidence
+
+For the target operating model, the next important evolution is to move from raw event storage to full incident correlation, prioritization, and stakeholder orchestration.

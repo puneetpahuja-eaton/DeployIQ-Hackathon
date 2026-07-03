@@ -1,0 +1,21 @@
+# Python runtime
+.venv/
+__pycache__/
+*.pyc
+
+# Local database/runtime artifacts
+.pgdata/
+*.db
+
+# Secrets and local env
+backend/.env
+.env
+
+# OS/editor
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Logs and temp
+*.log
+*.tmp
